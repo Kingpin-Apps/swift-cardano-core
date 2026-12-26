@@ -101,7 +101,9 @@ struct PlutusDataReader {
                     stack.append(Frame(.map, remaining: count.map { $0 * 2 }, offset: position))
                     position = header.end
                     continue
-                case (6, 2?), (6, 3?):
+                // The ledger knows a bignum by the one-byte form of its tag, and
+                // refuses a tag 2 or 3 written any longer.
+                case (6, 2?) where header.end == position + 1, (6, 3?) where header.end == position + 1:
                     let (magnitude, end) = try byteString(at: header.end)
                     let magnitudeValue = BigInt(BigUInt(magnitude.data))
                     value = .bigInt(Self.integer(header.argument == 2 ? magnitudeValue : -1 - magnitudeValue))
@@ -192,6 +194,15 @@ struct PlutusDataReader {
         return value.sign == .plus ? .bigUInt(value.magnitude) : .bigNInt(value)
     }
 
+    /// The ledger reads Plutus data with at most 64 bytes in a byte string, or in
+    /// each chunk of a longer one, and refuses a transaction with more.
+    private func checkLength(_ length: UInt64, at offset: Int) throws {
+        guard length <= 64 else {
+            throw CardanoCoreError.deserializeError(
+                "A byte string in Plutus data must be written in chunks of at most 64 bytes, at byte \(offset)")
+        }
+    }
+
     /// A byte string, definite or in chunks, keeping the chunks.
     private func byteString(at offset: Int) throws -> (Bytes, end: Int) {
         let header = try scanner.header(at: offset)
@@ -199,18 +210,19 @@ struct PlutusDataReader {
             throw CardanoCoreError.deserializeError("Expected a byte string at byte \(offset)")
         }
         if let length = header.argument {
+            try checkLength(length, at: offset)
             let end = try scanner.end(ofItemAt: offset)
-            _ = length
             return (try Bytes(from: scanner.bytes.subdata(in: header.end..<end)), end)
         }
         var chunks: [Data] = []
         var position = header.end
         while scanner.bytes[safe: position] != 0xFF {
             let chunk = try scanner.header(at: position)
-            guard chunk.major == 2, chunk.argument != nil else {
+            guard chunk.major == 2, let length = chunk.argument else {
                 throw CardanoCoreError.deserializeError(
                     "A chunk of a byte string must be a definite byte string, at byte \(position)")
             }
+            try checkLength(length, at: position)
             let end = try scanner.end(ofItemAt: position)
             chunks.append(scanner.bytes.subdata(in: chunk.end..<end))
             position = end

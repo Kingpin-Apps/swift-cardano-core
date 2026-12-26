@@ -163,6 +163,45 @@ import Testing
     }
 }
 
+// MARK: - As written
+
+/// A protocol parameter update shows scripts every cost model it carries, so
+/// decoding must neither drop nor change one.
+@Suite("Cost models are kept as written")
+struct CostModelsAsWrittenTests {
+    @Test("An empty model stays empty, and a language with no name stays")
+    func keepsEverything() throws {
+        let hex = "a4009f0102ff0180029f03ff189f9f2004ff"
+        for models in [
+            try CostModels(from: Primitive.fromCBOR(data: Data(hex: hex))),
+            try CBORDecoder().decode(CostModels.self, from: Data(hex: hex)),
+        ] {
+            #expect(models.plutusV1.map { Array($0.values) } == [1, 2])
+            #expect(models.plutusV2?.isEmpty == true)
+            #expect(models.plutusV3.map { Array($0.values) } == [3])
+            #expect(models.otherLanguages == [159: [-1, 4]])
+            let again = try CostModels(from: models.toPrimitive())
+            #expect(again == models)
+        }
+    }
+
+    @Test("Models are written in the order of their languages")
+    func writesInOrder() throws {
+        let models = try CostModels(from: Primitive.fromCBOR(data: Data(hex: "a3038101028102008103")))
+        guard case .orderedDict(let written) = try models.toPrimitive() else {
+            Issue.record("not ordered")
+            return
+        }
+        #expect(Array(written.keys) == [.int(0), .int(2), .int(3)])
+    }
+
+    @Test("A key that is not an 8-bit number is refused", arguments: ["a119010080", "a12080", "a1613180", "a1410180"])
+    func refusesOtherKeys(hex: String) {
+        #expect(throws: (any Error).self) { try CostModels(from: Primitive.fromCBOR(data: Data(hex: hex))) }
+        #expect(throws: (any Error).self) { try CBORDecoder().decode(CostModels.self, from: Data(hex: hex)) }
+    }
+}
+
 // MARK: - Language views encoding
 
 @Suite("CostModels language views")

@@ -33,4 +33,25 @@ struct PlutusDataLongBytesTests {
         let data = PlutusData.bytes(try Bytes(from: Data(repeating: 0xAB, count: 64)))
         #expect(try data.toCBORData().toHex == "5840" + String(repeating: "ab", count: 64))
     }
+
+    /// The ledger refuses a transaction whose data is written this way.
+    @Test("A string or chunk over 64 bytes is refused, also as a bignum")
+    func tooLong() throws {
+        let long = "5841" + String(repeating: "01", count: 65)
+        let short = "5840" + String(repeating: "01", count: 64)
+        for hex in [long, "5f\(long)ff", "5f41ff\(long)ff", "c2\(long)", "c35f\(long)ff", "9f\(long)ff"] {
+            #expect(throws: (any Error).self) { try PlutusData.fromCBOR(data: hex.hexStringToData) }
+        }
+        for hex in [short, "5f\(short)\(short)ff", "c2\(short)", "c35f\(short)\(short)ff"] {
+            #expect(throws: Never.self) { try PlutusData.fromCBOR(data: hex.hexStringToData) }
+        }
+    }
+
+    @Test("A bignum's tag takes one byte")
+    func bignumTag() throws {
+        #expect(try PlutusData.fromCBOR(data: "c24101".hexStringToData) == .bigInt(.int(1)))
+        for hex in ["d8024101", "d8034101", "d900024101", "da000000024101"] {
+            #expect(throws: (any Error).self) { try PlutusData.fromCBOR(data: hex.hexStringToData) }
+        }
+    }
 }

@@ -119,8 +119,11 @@ import Testing
         // bytes(Constr 0 [bytes(Constr 0 [...])]). Each embedded decode used
         // to start a fresh reader, so the depth cap never applied.
         var data = Data([0x00])
-        for _ in 0..<1000 {
-            data = Self.byteString(Data([0xd8, 0x79, 0x81]) + data)
+        var contents = Data()
+        // Writing each level in 64-byte chunks makes it about 5% longer.
+        for _ in 0..<100 {
+            contents = Data([0xd8, 0x79, 0x81]) + data
+            data = try PlutusData.bytes(Bytes(from: contents)).toCBORData()
         }
         let input = data
         let decoded = try await Task.detached { try PlutusData.fromCBOR(data: input) }.value
@@ -128,7 +131,7 @@ import Testing
             Issue.record("expected bytes, got \(decoded)")
             return
         }
-        #expect(bytes.count == input.count - 3)
+        #expect(bytes.data == contents)
     }
 
     @Test("Max-depth embedded CBOR under max-depth nesting round-trips on a cooperative thread")

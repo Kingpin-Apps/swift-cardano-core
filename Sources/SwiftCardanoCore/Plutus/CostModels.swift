@@ -17,6 +17,12 @@ public struct CostModels: CBORSerializable, Sendable {
     public let plutusV2: OrderedDictionary<String, Int64>?
     /// The Plutus V3 cost model (language `2`), or `nil` when there is none.
     public let plutusV3: OrderedDictionary<String, Int64>?
+    /// The cost models of languages this library does not know, by language and
+    /// in its order: only their values, as there are no names for them.
+    ///
+    /// The ledger keeps these, so a protocol parameter update can carry them. They
+    /// are not in the form that the script integrity hash covers.
+    public let otherLanguages: OrderedDictionary<Int, [Int64]>
 
     enum CodingKeys: Int, CodingKey {
         case plutusV1 = 0
@@ -32,6 +38,7 @@ public struct CostModels: CBORSerializable, Sendable {
         plutusV1 = data[0]
         plutusV2 = data[1]
         plutusV3 = data[2]
+        otherLanguages = [:]
     }
 
     /// Creates cost models from lists of values, keyed by language: `0` for V1, `1` for V2, `2` for V3. Other keys are ignored.
@@ -44,6 +51,7 @@ public struct CostModels: CBORSerializable, Sendable {
         plutusV1 = try data[0].map { try Self.modelFromValues($0, version: 0) }
         plutusV2 = try data[1].map { try Self.modelFromValues($0, version: 1) }
         plutusV3 = try data[2].map { try Self.modelFromValues($0, version: 2) }
+        otherLanguages = [:]
     }
 
     public init(from decoder: Decoder) throws {
@@ -52,6 +60,7 @@ public struct CostModels: CBORSerializable, Sendable {
             plutusV1 = try container.decodeIfPresent(VALUE_TYPE.self, forKey: .plutusV1)
             plutusV2 = try container.decodeIfPresent(VALUE_TYPE.self, forKey: .plutusV2)
             plutusV3 = try container.decodeIfPresent(VALUE_TYPE.self, forKey: .plutusV3)
+            otherLanguages = [:]
         } else {
             let container = try decoder.singleValueContainer()
             let cbor = try container.decode(CBOR.self)
@@ -60,16 +69,35 @@ public struct CostModels: CBORSerializable, Sendable {
                 throw CardanoCoreError.deserializeError("Invalid CostModels CBOR")
             }
 
-            plutusV1 = try Self.entry(for: 0, in: map).map {
-                try Self.modelFromCBOR($0, version: 0)
+            var models: [Int: [Int64]] = [:]
+            for (key, value) in map {
+                let language: Int
+                switch key {
+                case .unsignedInt(let number) where number <= UInt64(UInt8.max): language = Int(number)
+                // The V1 key of the language views.
+                case CBOR(Data([0])): language = 0
+                default:
+                    throw CardanoCoreError.deserializeError("Invalid cost model language: \(key)")
+                }
+                models[language] = try Self.values(from: value)
             }
-            plutusV2 = try Self.entry(for: 1, in: map).map {
-                try Self.modelFromCBOR($0, version: 1)
-            }
-            plutusV3 = try Self.entry(for: 2, in: map).map {
-                try Self.modelFromCBOR($0, version: 2)
-            }
+            (plutusV1, plutusV2, plutusV3, otherLanguages) = try Self.models(from: models)
         }
+    }
+
+    /// The models of `values`, exactly as they are: an empty list is an empty
+    /// model here.
+    private static func models(from values: [Int: [Int64]]) throws -> (
+        VALUE_TYPE?, VALUE_TYPE?, VALUE_TYPE?, OrderedDictionary<Int, [Int64]>
+    ) {
+        func model(_ language: Int) throws -> VALUE_TYPE? {
+            try values[language].map { $0.isEmpty ? [:] : try modelFromValues($0, version: language) }
+        }
+        let others = values.filter { $0.key > 2 }.sorted { $0.key < $1.key }
+        return (
+            try model(0), try model(1), try model(2),
+            OrderedDictionary(uniqueKeysWithValues: others.map { ($0.key, $0.value) })
+        )
     }
 
     public func encode(to encoder: Encoder) throws {
@@ -157,41 +185,26 @@ public struct CostModels: CBORSerializable, Sendable {
             throw CardanoCoreError.deserializeError("Invalid CostModels primitive")
         }
 
-        var dict = [Int: Primitive]()
+        var models: [Int: [Int64]] = [:]
         for (key, value) in pairs {
-            switch key {
-            case .int, .uint:
-                // The ledger keys cost models by a `Word8` language. A key
-                // outside that range throws instead of trapping in a
-                // narrowing conversion.
-                let language = try key.integer("Cost model language", as: UInt8.self)
-                dict[Int(language)] = value
-            default: break
-            }
+            // The ledger keys cost models by a `Word8` language, and refuses
+            // any other key.
+            let language = try key.integer("Cost model language", as: UInt8.self)
+            models[Int(language)] = try Self.intsFromPrimitiveList(value)
         }
-
-        self.plutusV1 = try dict[0].map { try Self.modelFromPrimitive($0, version: 0) }
-        self.plutusV2 = try dict[1].map { try Self.modelFromPrimitive($0, version: 1) }
-        self.plutusV3 = try dict[2].map { try Self.modelFromPrimitive($0, version: 2) }
+        (plutusV1, plutusV2, plutusV3, otherLanguages) = try Self.models(from: models)
     }
 
     public func toPrimitive() throws -> Primitive {
-        var dict: [Primitive: Primitive] = [:]
-
-        if plutusV1 != nil {
-            let v1Array = plutusV1!.values.map { Primitive.int($0) }
-            dict[.int(0)] = .indefiniteList(IndefiniteList(v1Array))
+        var models: OrderedDictionary<Primitive, Primitive> = [:]
+        for (language, model) in [plutusV1, plutusV2, plutusV3].enumerated() {
+            guard let model else { continue }
+            models[.int(Int64(language))] = .indefiniteList(IndefiniteList(model.values.map { .int($0) }))
         }
-        if plutusV2 != nil {
-            let v2Array = plutusV2!.values.map { Primitive.int($0) }
-            dict[.int(1)] = .indefiniteList(IndefiniteList(v2Array))
+        for (language, values) in otherLanguages {
+            models[.int(Int64(language))] = .indefiniteList(IndefiniteList(values.map { .int($0) }))
         }
-        if plutusV3 != nil {
-            let v3Array = plutusV3!.values.map { Primitive.int($0) }
-            dict[.int(2)] = .indefiniteList(IndefiniteList(v3Array))
-        }
-
-        return .dict(dict)
+        return .orderedDict(models)
     }
 
     private static func templateForVersion(_ version: Int) throws -> OrderedDictionary<String, Int64>
@@ -266,12 +279,6 @@ public struct CostModels: CBORSerializable, Sendable {
         }
     }
 
-    private static func modelFromPrimitive(_ primitive: Primitive, version: Int) throws
-        -> OrderedDictionary<String, Int64>
-    {
-        return try modelFromValues(intsFromPrimitiveList(primitive), version: version)
-    }
-
     private static func intsFromCBORList(_ cbor: CBOR) throws -> [Int64] {
         let list: [CBOR]
         switch cbor {
@@ -296,26 +303,11 @@ public struct CostModels: CBORSerializable, Sendable {
         }
     }
 
-    /// Looks up one language's cost model, accepting either key encoding:
-    /// an unsigned integer, or the 1-byte byte string that the PlutusV1
-    /// language view uses.
-    private static func entry(for language: Int, in map: OrderedDictionary<CBOR, CBOR>) -> CBOR? {
-        if let value = map[CBOR.unsignedInt(UInt64(language))] { return value }
-        return map[CBOR(Data([UInt8(language)]))]
-    }
-
-    private static func modelFromCBOR(_ cbor: CBOR, version: Int) throws -> OrderedDictionary<
-        String, Int64
-    > {
-        switch cbor {
-        case .byteString(let encoded):
-            let nested = try CBORSerialization.cbor(from: encoded)
-            return try modelFromValues(intsFromCBORList(nested), version: version)
-        case .array, .indefiniteArray:
-            return try modelFromValues(intsFromCBORList(cbor), version: version)
-        default:
-            throw CardanoCoreError.deserializeError("Invalid cost model CBOR entry: \(cbor)")
-        }
+    /// The values of one model: a list, or the bytes of one, as the V1 language
+    /// view has it.
+    private static func values(from cbor: CBOR) throws -> [Int64] {
+        guard case .byteString(let encoded) = cbor else { return try intsFromCBORList(cbor) }
+        return try intsFromCBORList(CBORSerialization.cbor(from: encoded))
     }
 }
 
