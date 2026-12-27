@@ -1,3 +1,9 @@
+## 0.11.3 (2026-12-27)
+
+### Fix
+
+- match the ledger on Plutus Data byte strings and cost models
+
 ## 0.11.2 (2026-11-08)
 
 ### Fix
