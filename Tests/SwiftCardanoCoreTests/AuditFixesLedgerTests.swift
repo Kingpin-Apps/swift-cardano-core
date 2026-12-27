@@ -244,6 +244,52 @@ import FoundationNetworking
         }
     }
 
+    /// Mainnet's genesis files with another magic and Byron slot length.
+    private static func genesis(magic: UInt32, byronSlot: UInt64) throws -> GenesisParameters {
+        func text(_ file: (forResource: String, ofType: String, inDirectory: String)) throws -> String {
+            let path = try #require(try getFilePath(
+                forResource: file.forResource, ofType: file.ofType, inDirectory: file.inDirectory))
+            return try String(contentsOfFile: path, encoding: .utf8)
+        }
+        func path(_ file: (forResource: String, ofType: String, inDirectory: String)) throws -> String {
+            try #require(try getFilePath(
+                forResource: file.forResource, ofType: file.ofType, inDirectory: file.inDirectory))
+        }
+        let byron = try JSONDecoder().decode(ByronGenesis.self, from: Data(
+            text(byronGenesisJSONFilePath)
+                .replacingOccurrences(of: "\"20000\"", with: "\"\(byronSlot)\"").utf8))
+        let shelley = try JSONDecoder().decode(ShelleyGenesis.self, from: Data(
+            text(shelleyGenesisJSONFilePath)
+                .replacingOccurrences(of: "\"networkMagic\": 764824073", with: "\"networkMagic\": \(magic)").utf8))
+        #expect(byron.blockVersionData.slotDuration == byronSlot)
+        #expect(shelley.networkMagic == magic)
+        return GenesisParameters(
+            alonzoGenesis: try AlonzoGenesis.load(from: path(alonzoGenesisJSONFilePath)),
+            byronGenesis: byron,
+            conwayGenesis: try ConwayGenesis.load(from: path(conwayGenesisJSONFilePath)),
+            shelleyGenesis: shelley)
+    }
+
+    @Test("A chain gets a timeline only when its genesis rules out a different Byron slot length")
+    func unknownChains() throws {
+        let start = Date(timeIntervalSince1970: 1_700_000_000)
+        let uniform = try #require(SlotTimeline.forChain(genesis: Self.genesis(magic: 42, byronSlot: 1_000)))
+        #expect(uniform.milliseconds(forSlot: 5) == 1_506_203_096_000)
+        #expect(try SlotTimeline.forChain(genesis: Self.genesis(magic: 42, byronSlot: 20_000)) == nil)
+        #expect(try SlotTimeline.forChain(genesis: Self.genesis(magic: 764_824_073, byronSlot: 20_000)) == .mainnet)
+
+        // Without a Byron genesis there is no telling what came before Shelley.
+        func shelleyOnly(magic: UInt32) -> GenesisParameters {
+            GenesisParameters(
+                activeSlotsCoefficient: UnitInterval(numerator: 1, denominator: 20),
+                epochLength: 432_000, maxKesEvolutions: 62, maxLovelaceSupply: 45_000_000_000_000_000,
+                networkId: "Testnet", networkMagic: magic, securityParam: 2160,
+                slotLength: 1, slotsPerKesPeriod: 129_600, systemStart: start, updateQuorum: 5)
+        }
+        #expect(SlotTimeline.forChain(genesis: shelleyOnly(magic: 42)) == nil)
+        #expect(SlotTimeline.forChain(genesis: shelleyOnly(magic: 1)) == .preprod)
+    }
+
     @Test("A system start out of range throws instead of trapping")
     func hugeSystemStart() {
         #expect(throws: CardanoCoreError.self) {

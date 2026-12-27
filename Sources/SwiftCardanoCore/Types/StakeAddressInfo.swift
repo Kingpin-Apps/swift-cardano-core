@@ -26,6 +26,11 @@ public struct StakeAddressInfo: Codable, Equatable, Sendable {
     
     /// Vote delegation ID
     public let voteDelegation: DRep?
+
+    /// Whether the source says to whom the vote is delegated. When `false`, a
+    /// `nil` ``voteDelegation`` means that it is not known, and not that the
+    /// address delegates its vote to nobody.
+    public let isVoteDelegationKnown: Bool
     
     /// Custom coding keys to map multiple alias names from JSON
     private enum CodingKeys: String, CodingKey {
@@ -37,6 +42,7 @@ public struct StakeAddressInfo: Codable, Equatable, Sendable {
         case stakeDelegation
         case stakeRegistrationDeposit
         case voteDelegation
+        case isVoteDelegationKnown
     }
     
     /// Creates stake address info from its fields.
@@ -50,6 +56,8 @@ public struct StakeAddressInfo: Codable, Equatable, Sendable {
     ///   - stakeDelegation: The pool the stake address delegates to.
     ///   - stakeRegistrationDeposit: The stake registration deposit.
     ///   - voteDelegation: The DRep the stake address delegates its vote to.
+    ///   - isVoteDelegationKnown: Whether the source reports the vote
+    ///     delegation. Pass `false` when it does not.
     public init(
         active: Bool = true,
         activeEpoch: EpochNumber? = nil,
@@ -58,7 +66,8 @@ public struct StakeAddressInfo: Codable, Equatable, Sendable {
         rewardAccountBalance: Int64,
         stakeDelegation: PoolOperator? = nil,
         stakeRegistrationDeposit: Int64? = nil,
-        voteDelegation: DRep? = nil
+        voteDelegation: DRep? = nil,
+        isVoteDelegationKnown: Bool = true
     ) {
         self.active = active
         self.activeEpoch = activeEpoch
@@ -68,6 +77,7 @@ public struct StakeAddressInfo: Codable, Equatable, Sendable {
         self.stakeDelegation = stakeDelegation
         self.stakeRegistrationDeposit = stakeRegistrationDeposit
         self.voteDelegation = voteDelegation
+        self.isVoteDelegationKnown = isVoteDelegationKnown
     }
     
     /// Decoding with multiple alias support
@@ -91,6 +101,8 @@ public struct StakeAddressInfo: Codable, Equatable, Sendable {
         self.rewardAccountBalance = try container.decodeIfPresent(Int64.self, forKey: .rewardAccountBalance) ?? 0
         self.stakeDelegation = try? container.decodeIfPresent(PoolOperator.self, forKey: .stakeDelegation)
         self.voteDelegation = try? container.decodeIfPresent(DRep.self, forKey: .voteDelegation)
+        self.isVoteDelegationKnown = try container
+            .decodeIfPresent(Bool.self, forKey: .isVoteDelegationKnown) ?? true
     }
     
     /// Encoding with multiple alias support
@@ -105,6 +117,10 @@ public struct StakeAddressInfo: Codable, Equatable, Sendable {
         try container.encode(rewardAccountBalance, forKey: .rewardAccountBalance)
         try container.encodeIfPresent(stakeDelegation, forKey: .stakeDelegation)
         try container.encodeIfPresent(voteDelegation, forKey: .voteDelegation)
+        // Written only when it says something, so other readers see no change.
+        if !isVoteDelegationKnown {
+            try container.encode(false, forKey: .isVoteDelegationKnown)
+        }
     }
 }
 

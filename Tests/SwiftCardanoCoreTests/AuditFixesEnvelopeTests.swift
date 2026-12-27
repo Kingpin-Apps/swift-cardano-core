@@ -314,6 +314,16 @@ private func blake2b256(_ data: Data) throws -> Data {
         #expect(try witnessSet.plutusData?.asList[0].hash() != hashes[0])
     }
 
+    @Test("plutusDataItemsCBOR() gives each datum as written, or its encoding once changed")
+    func itemsAsWritten() throws {
+        var witnessSet = try TransactionWitnessSet.fromCBOR(data: try #require(Data(hexString: "a104821801190005")))
+        #expect(try witnessSet.plutusDataItemsCBOR()?.map(\.toHex) == ["1801", "190005"])
+        let datums = witnessSet.plutusData
+        witnessSet.plutusData = datums
+        #expect(try witnessSet.plutusDataItemsCBOR()?.map(\.toHex) == ["01", "05"])
+        #expect(try TransactionWitnessSet().plutusDataItemsCBOR() == nil)
+    }
+
     @Test("Setting plutusData drops the kept bytes, and datums built in code hash their encoding")
     func settingDatumsClearsKeptBytes() throws {
         var witnessSet = try TransactionWitnessSet.fromCBOR(data: try #require(Data(hexString: "a10481d879811805")))

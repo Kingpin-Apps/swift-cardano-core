@@ -261,6 +261,21 @@ public struct TransactionWitnessSet: Serializable, Equatable {
         return try datums.map { try $0.hash() }
     }
 
+    /// The bytes of each witness datum, in the order of `plutusData`: as
+    /// written while the datums are unchanged, otherwise its encoding; `nil`
+    /// when there are none.
+    ///
+    /// These are the bytes ``plutusDataHashes()`` hashes.
+    /// - Throws: When a datum built in code cannot be encoded.
+    public func plutusDataItemsCBOR() throws -> [Data]? {
+        guard let plutusData else { return nil }
+        let datums = plutusData.asList
+        if let originalDatumCBOR, originalDatumCBOR.count == datums.count {
+            return originalDatumCBOR
+        }
+        return try datums.map { try $0.toCBORData() }
+    }
+
     /// The witness datums as `script_data_hash` takes them: as written while
     /// they are unchanged, otherwise freshly encoded; `nil` when there are none.
     public func plutusDataCBOR() throws -> Data? {

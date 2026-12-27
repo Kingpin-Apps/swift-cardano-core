@@ -80,6 +80,13 @@ public struct ByronAddress: CBORSerializable, CustomStringConvertible, Equatable
         attributes.protocolMagic != nil ? .testnet : .mainnet
     }
 
+    /// How many bytes its attributes take, as the ledger measures them: the
+    /// derivation path without its CBOR header, and the value of each attribute
+    /// that is neither the path nor the protocol magic.
+    ///
+    /// The ledger refuses an output to an address where this is over 64.
+    public let attributesSize: Int
+
     // MARK: Private Storage
 
     /// Pre-computed raw CBOR bytes — returned by `toBytes()` without re-encoding.
@@ -91,8 +98,10 @@ public struct ByronAddress: CBORSerializable, CustomStringConvertible, Equatable
         root: Data,
         attributes: ByronAddressAttributes,
         byronType: ByronAddressType,
+        attributesSize: Int,
         rawBytes: Data
     ) {
+        self.attributesSize = attributesSize
         self.root = root
         self.attributes = attributes
         self.byronType = byronType
@@ -205,6 +214,7 @@ public struct ByronAddress: CBORSerializable, CustomStringConvertible, Equatable
         // Attributes map — both keys are optional per the CDDL
         var derivationPath: Data? = nil
         var protocolMagic: UInt32? = nil
+        var unknownSize = 0
 
         let attrElements: [(key: CBOR, value: CBOR)]
         switch inner[1] {
@@ -229,8 +239,9 @@ public struct ByronAddress: CBORSerializable, CustomStringConvertible, Equatable
                 }
                 protocolMagic = narrowed
             default:
-                // Unknown attributes are silently ignored per CIP-0019
-                break
+                // Unknown attributes are ignored per CIP-0019, except that
+                // the ledger limits their size.
+                unknownSize += v.count
             }
         }
 
@@ -250,8 +261,20 @@ public struct ByronAddress: CBORSerializable, CustomStringConvertible, Equatable
                 protocolMagic: protocolMagic
             ),
             byronType: byronType,
+            attributesSize: Self.payloadSize(of: derivationPath) + unknownSize,
             rawBytes: rawBytes
         )
+    }
+
+    /// The length of the byte string that a derivation path attribute holds, or
+    /// of the attribute when it holds something else.
+    private static func payloadSize(of derivationPath: Data?) -> Int {
+        guard let derivationPath else { return 0 }
+        if case .byteString(let payload)? = try? CBORDecoder.ledger().decode(
+            CBOR.self, from: derivationPath) {
+            return payload.count
+        }
+        return derivationPath.count
     }
 
     public func toPrimitive() -> Primitive {
@@ -355,6 +378,7 @@ public struct ByronAddress: CBORSerializable, CustomStringConvertible, Equatable
             root: root,
             attributes: attributes,
             byronType: byronType,
+            attributesSize: payloadSize(of: attributes.derivationPath),
             rawBytes: rawBytes
         )
     }

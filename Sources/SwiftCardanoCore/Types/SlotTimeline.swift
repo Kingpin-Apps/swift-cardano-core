@@ -265,12 +265,17 @@ extension SlotTimeline {
     /// are in there but the epoch the hard fork happened at is not. So a chain
     /// that had a Byron era is recognised by its network magic, and any other
     /// chain gets a single-era timeline only when its genesis shows it has always
-    /// used one slot length. Anything else returns `nil` rather than a guess —
-    /// a wrong time makes a script's deadline check pass or fail for the wrong
-    /// reason, which is worse than refusing to build the context at all. A
+    /// used one slot length: it has to have a network magic, and a Byron genesis
+    /// with the same slot length as the Shelley one. For a chain that is known
+    /// to have had one slot length but whose Byron genesis is not at hand, make
+    /// the timeline with ``init(systemStart:slotLengthMilliseconds:)``. Anything
+    /// else returns `nil` rather than a guess — a wrong time makes a script's
+    /// deadline check pass or fail for the wrong reason, which is worse than refusing to build the context at all. A
     /// slot length that is not positive returns `nil` too.
     public static func forChain(genesis: GenesisParameters) -> SlotTimeline? {
-        switch genesis.networkMagic {
+        // Without its magic, this could be a chain that had a Byron era.
+        guard let networkMagic = genesis.networkMagic else { return nil }
+        switch networkMagic {
             case NetworkMagic.mainnet: return .mainnet
             case NetworkMagic.preprod: return .preprod
             case NetworkMagic.preview: return .preview
@@ -289,10 +294,10 @@ extension SlotTimeline {
             return nil
         }
         // A chain with a Byron era whose slots were a different length needs its
-        // fork slot, which is not in genesis.
-        if let byron = genesis.byronGenesis,
-           let byronMilliseconds = Int64(exactly: byron.blockVersionData.slotDuration),
-           byronMilliseconds != milliseconds {
+        // fork slot, which is not in genesis. Nor does a genesis without the
+        // Byron part show that there was no such era.
+        guard let byron = genesis.byronGenesis,
+              Int64(exactly: byron.blockVersionData.slotDuration) == milliseconds else {
             return nil
         }
         return try? SlotTimeline(systemStart: systemStart, slotLengthMilliseconds: milliseconds)
