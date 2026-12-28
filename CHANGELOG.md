@@ -1,3 +1,15 @@
+## 0.12.0 (2026-12-28)
+
+### Feat
+
+- check that a Byron block's body is the one its header commits to
+
+### Fix
+
+- keep an output's bytes when a UTxO is decoded
+- keep unknown cost models and read indefinite governance records
+- tell a validator what the ledger looks at
+
 ## 0.11.3 (2026-12-27)
 
 ### Fix
