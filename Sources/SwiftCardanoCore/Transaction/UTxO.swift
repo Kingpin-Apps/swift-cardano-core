@@ -82,6 +82,31 @@ public struct UTxO: Serializable {
     
     // MARK: - CBORSerializable
     
+    /// Decodes an `[input, output]` pair, keeping the bytes of the output as
+    /// ``TransactionOutput/fromCBOR(data:)`` does, so its inline datum has the
+    /// hash of the bytes it was written in.
+    public static func fromCBOR(data: Data) throws -> UTxO {
+        let scanner = CBORItemScanner(data)
+        guard try scanner.end(ofItemAt: 0) == scanner.bytes.count else {
+            throw CardanoCoreError.deserializeError("Trailing bytes after UTxO")
+        }
+        let spans = try scanner.elements(ofArrayAt: 0)
+        guard spans.count == 2 else {
+            throw CardanoCoreError.deserializeError("Invalid UTxO: expected 2 elements, got \(spans.count)")
+        }
+        return UTxO(
+            input: try TransactionInput.fromCBOR(data: scanner.bytes.subdata(in: spans[0])),
+            output: try TransactionOutput.fromCBOR(data: scanner.bytes.subdata(in: spans[1])))
+    }
+
+    /// Decodes a UTxO from CBOR bytes, keeping its output's bytes as ``fromCBOR(data:)`` does.
+    ///
+    /// - Parameter cbor: The CBOR bytes of the `[input, output]` pair.
+    /// - Throws: An error when bytes follow the pair or it is not valid.
+    public init(from cbor: Data) throws {
+        self = try Self.fromCBOR(data: cbor)
+    }
+
     public init(from primitive: Primitive) throws {
         guard case let .list(array) = primitive else {
             throw CardanoCoreError.deserializeError("Invalid UTxO type")

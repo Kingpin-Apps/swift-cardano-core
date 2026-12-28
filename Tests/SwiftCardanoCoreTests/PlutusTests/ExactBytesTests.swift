@@ -33,6 +33,21 @@ struct ExactBytesTests {
         #expect(try decoded.inlineDatumHash()?.payload == blake2b(datum))
     }
 
+    @Test("A UTxO keeps its output's bytes, and its datum is hashed over them")
+    func utxo() throws {
+        let output = "a300581d60" + String(repeating: "aa", count: 28) + "011a004c4b40" + "028201d81846" + datum
+        let pair = "82825820" + String(repeating: "11", count: 32) + "03" + output
+        for decoded in [try UTxO.fromCBORHex(pair), try UTxO(from: pair.hexStringToData)] {
+            #expect(decoded.input.index == 3)
+            #expect(try decoded.output.datumOption?.inlineDatumHash()?.payload == blake2b(datum))
+            #expect(try decoded.output.toCBORHex() == output)
+            #expect(try decoded.toCBORHex() == pair)
+        }
+        for bad in [pair + "00", "81" + pair.dropFirst(2).prefix(72), "83" + pair.dropFirst(2) + "00", "a0", ""] {
+            #expect(throws: (any Error).self) { try UTxO.fromCBORHex(String(bad)) }
+        }
+    }
+
     @Test("An unchanged output keeps its bytes when its body is changed")
     func outputInChangedBody() throws {
         let output = "a300581d60" + String(repeating: "aa", count: 28) + "011a004c4b40" + "028201d81846" + datum
