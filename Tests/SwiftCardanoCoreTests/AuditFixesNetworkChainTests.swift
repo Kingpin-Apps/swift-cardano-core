@@ -131,3 +131,68 @@ private func indefinite(_ primitive: Primitive) -> Primitive {
         }
     }
 }
+
+@Suite struct ByronBodyProofTests {
+    @Test("The body of every recorded mainnet block matches its header", arguments: ByronBlockTests.vectors)
+    func recorded(_ vector: ByronBlockTests.Vector) throws {
+        #expect(try ByronBlock.fromCBOR(data: vector.bytes()).bodyMatchesHeader())
+    }
+
+    @Test("A body with another, missing or changed part does not match")
+    func changed() throws {
+        let block = try ByronBlockTests.bft("byron2.block")
+        let other = try #require(try ByronBlockTests.bft("byron4.block").body)
+        let update = try #require(try ByronBlockTests.bft("byron5.block").body).updatePayload
+        #expect(block.transactions.count == 2)
+        #expect(try ByronBlock.bft(block).bodyMatchesHeader())
+
+        func matches(_ change: (inout ByronBlockBody) -> Void) throws -> Bool {
+            var copy = block
+            var body = try #require(copy.body)
+            change(&body)
+            copy.body = body
+            // As a peer would send it.
+            return try ByronBlock.fromCBOR(data: ByronBlock.bft(copy).toCBORData()).bodyMatchesHeader()
+        }
+        #expect(try matches { _ in })
+        #expect(try !matches { $0.transactions = other.transactions })
+        #expect(try !matches { $0.transactions.removeLast() })
+        #expect(try !matches { $0.transactions.swapAt(0, 1) })
+        #expect(try !matches { $0.transactions = [] })
+        #expect(try !matches { $0.transactions[0].witnesses = other.transactions[0].witnesses })
+        #expect(try !matches { $0.updatePayload = update })
+
+        guard case .ebb(var boundary) = try ByronBlockTests.block("genesis.block") else {
+            Issue.record("expected an epoch boundary block")
+            return
+        }
+        boundary.body?.removeLast()
+        #expect(try !ByronBlock.ebb(boundary).bodyMatchesHeader())
+    }
+
+    @Test("A header alone has no body to check")
+    func headerOnly() throws {
+        let block = try ByronBlockTests.bft("byron1.block")
+        let header = ByronBlock.bft(.init(header: block.header, body: nil))
+        #expect(throws: CardanoCoreError.self) { try header.bodyMatchesHeader() }
+    }
+
+    @Test("The Merkle tree puts the largest power of two on the left")
+    func merkle() throws {
+        let leaves = (0..<5).map { Data([UInt8($0)]) }
+        let hashes = try leaves.map { try ByronHash.blake2b256(Data([0]) + $0) }
+        func join(_ left: Data, _ right: Data) throws -> Data {
+            try ByronHash.blake2b256(Data([1]) + left + right)
+        }
+        let four = try join(join(hashes[0], hashes[1]), join(hashes[2], hashes[3]))
+        #expect(try ByronHash.merkleRoot(leaves) == join(four, hashes[4]))
+        #expect(try ByronHash.merkleRoot(Array(leaves.prefix(3))) == join(join(hashes[0], hashes[1]), hashes[2]))
+    }
+
+    @Test("An impossible epoch gives the last slot instead of a trap")
+    func slot() {
+        #expect(ByronBlockHeader.absoluteSlot(epoch: .max, slot: 1, epochLength: 21600) == .max)
+        #expect(ByronBlockHeader.absoluteSlot(epoch: 1, slot: .max, epochLength: 21600) == .max)
+        #expect(ByronBlockHeader.absoluteSlot(epoch: 2, slot: 3, epochLength: 21600) == 43203)
+    }
+}

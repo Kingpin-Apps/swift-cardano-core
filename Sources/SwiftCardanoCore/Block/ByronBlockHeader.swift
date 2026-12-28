@@ -224,7 +224,7 @@ public enum ByronBlockHeader: Sendable {
         /// The absolute slot, given the number of slots in a Byron epoch
         /// (21600 on mainnet: ten times the security parameter k = 2160).
         public func absoluteSlot(epochLength: UInt64 = ByronBlockHeader.mainnetEpochLength) -> UInt64 {
-            slotId.epoch * epochLength + slotId.slot
+            ByronBlockHeader.absoluteSlot(epoch: slotId.epoch, slot: slotId.slot, epochLength: epochLength)
         }
 
         /// The bytes this header was decoded from while it is unchanged,
@@ -801,11 +801,19 @@ public enum ByronBlockHeader: Sendable {
         }
     }
 
+    /// The slot, or `UInt64.max` when it does not fit: whoever sends a header
+    /// chooses its epoch, and an impossible one must not stop the app.
+    static func absoluteSlot(epoch: UInt64, slot: UInt64, epochLength: UInt64) -> UInt64 {
+        let start = epoch.multipliedReportingOverflow(by: epochLength)
+        let sum = start.partialValue.addingReportingOverflow(slot)
+        return start.overflow || sum.overflow ? .max : sum.partialValue
+    }
+
     /// The absolute slot, given the number of slots in a Byron epoch. An EBB
     /// shares the slot of the first block of its epoch.
     public func absoluteSlot(epochLength: UInt64 = mainnetEpochLength) -> UInt64 {
         switch self {
-        case .ebb(let h): return h.epoch * epochLength
+        case .ebb(let h): return Self.absoluteSlot(epoch: h.epoch, slot: 0, epochLength: epochLength)
         case .bft(let h): return h.absoluteSlot(epochLength: epochLength)
         }
     }
