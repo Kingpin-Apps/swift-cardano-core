@@ -23,7 +23,7 @@ public struct HardForkInitiationAction: GovernanceAction {
     // default for a `CBORSerializable`, so `toCBORData()` writes the CDDL's form.
 
     public init(from primitive: Primitive) throws {
-        guard case let .list(elements) = primitive, elements.count == 3 else {
+        guard let elements = primitive.arrayElements, elements.count == 3 else {
             throw CardanoCoreError.deserializeError("Invalid HardForkInitiationAction primitive")
         }
         let code = try elements[0].integer("HardForkInitiationAction code", as: Int.self)

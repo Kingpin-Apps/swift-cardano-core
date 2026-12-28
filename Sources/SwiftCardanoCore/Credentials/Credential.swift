@@ -67,7 +67,7 @@ extension Credential {
     }
     
     public init(from primitive: Primitive) throws {
-        guard case let .list(primitive) = primitive,
+        guard let primitive = primitive.arrayElements,
               primitive.count == 2,
               case let .uint(code) = primitive[0] else {
             throw CardanoCoreError.deserializeError("Invalid Credential type")

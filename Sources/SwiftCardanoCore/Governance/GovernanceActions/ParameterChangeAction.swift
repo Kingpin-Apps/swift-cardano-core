@@ -25,7 +25,7 @@ public struct ParameterChangeAction: GovernanceAction {
     }
 
     public init(from primitive: Primitive) throws {
-        guard case .list(let elements) = primitive,
+        guard let elements = primitive.arrayElements,
             elements.count == 4
         else {
             throw CardanoCoreError.deserializeError("Invalid ParameterChangeAction type")

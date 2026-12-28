@@ -39,7 +39,7 @@ public enum VoterType: Serializable {
     // MARK: - CBORSerializable
     
     public init(from primitive: Primitive) throws {
-        guard case let .list(elements) = primitive,
+        guard let elements = primitive.arrayElements,
               elements.count == 2,
               case let .uint(tag) = elements[0] else {
             throw CardanoCoreError.deserializeError("Invalid VoterType primitive")
@@ -152,7 +152,7 @@ public struct VotingProcedure: Serializable {
     // MARK: - CBORSerializable
     
     public init(from primitive: Primitive) throws {
-        guard case let .list(elements) = primitive,
+        guard let elements = primitive.arrayElements,
               elements.count == 2 else {
             throw CardanoCoreError.deserializeError("Invalid VotingProcedure primitive")
         }

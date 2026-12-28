@@ -513,7 +513,8 @@ public struct ProtocolParameters: Serializable, JSONLoadable {
         let costModels = ProtocolParametersCostModels(
             PlutusV1: cborCM.plutusV1.map { Array($0.values) } ?? [],
             PlutusV2: cborCM.plutusV2.map { Array($0.values) } ?? [],
-            PlutusV3: cborCM.plutusV3.map { Array($0.values) } ?? []
+            PlutusV3: cborCM.plutusV3.map { Array($0.values) } ?? [],
+            otherLanguages: Dictionary(uniqueKeysWithValues: cborCM.otherLanguages.map { ($0.key, $0.value) })
         )
 
         let executionUnitPrices = try ExecutionUnitPrices(cbor: require(.executionCosts), "executionCosts")
@@ -658,8 +659,10 @@ public struct ProtocolParameters: Serializable, JSONLoadable {
     /// lists newer nodes send.
     private func costModelsPrimitive() -> Primitive {
         var models = OrderedDictionary<Primitive, Primitive>()
-        for (language, values) in [(0, costModels.PlutusV1), (1, costModels.PlutusV2), (2, costModels.PlutusV3)]
-        where !values.isEmpty {
+        let known = [(0, costModels.PlutusV1), (1, costModels.PlutusV2), (2, costModels.PlutusV3)]
+            .filter { !$0.1.isEmpty }
+        let others = costModels.otherLanguages.sorted { $0.key < $1.key }.map { ($0.key, $0.value) }
+        for (language, values) in known + others {
             let parameters = values.map { Primitive.integer($0) }
             models[.uint(UInt64(language))] = parameters.count > 23
                 ? .indefiniteList(IndefiniteList(parameters)) : .list(parameters)
@@ -845,7 +848,8 @@ public struct ProtocolParameters: Serializable, JSONLoadable {
             raw[key] = try costModelInts(v)
         }
         return ProtocolParametersCostModels(
-            PlutusV1: raw[0] ?? [], PlutusV2: raw[1] ?? [], PlutusV3: raw[2] ?? [])
+            PlutusV1: raw[0] ?? [], PlutusV2: raw[1] ?? [], PlutusV3: raw[2] ?? [],
+            otherLanguages: raw.filter { $0.key > 2 })
     }
 
     /// Reads one language's cost-model values.
@@ -944,16 +948,62 @@ public struct ProtocolParametersCostModels: Codable, Equatable, Hashable, Sendab
     public let PlutusV2: [Int64]
     /// The PlutusV3 cost model parameters, or empty when there are none.
     public let PlutusV3: [Int64]
+    /// The cost models of languages this package does not know, by the
+    /// ledger's language number: 3 and up. The ledger keeps and reports them,
+    /// so they are kept here instead of being dropped.
+    public let otherLanguages: [Int: [Int64]]
 
     /// Creates cost models from each language's parameters.
     /// - Parameters:
     ///   - PlutusV1: The PlutusV1 parameters.
     ///   - PlutusV2: The PlutusV2 parameters.
     ///   - PlutusV3: The PlutusV3 parameters.
-    public init(PlutusV1: [Int64], PlutusV2: [Int64], PlutusV3: [Int64]) {
+    ///   - otherLanguages: The parameters of any other language, by its
+    ///     number (3 to 255).
+    public init(
+        PlutusV1: [Int64], PlutusV2: [Int64], PlutusV3: [Int64],
+        otherLanguages: [Int: [Int64]] = [:]
+    ) {
         self.PlutusV1 = PlutusV1
         self.PlutusV2 = PlutusV2
         self.PlutusV3 = PlutusV3
+        self.otherLanguages = otherLanguages
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case PlutusV1, PlutusV2, PlutusV3
+        /// The ledger's JSON name for the languages it does not know.
+        case unknown = "Unknown"
+    }
+
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        var others = [Int: [Int64]]()
+        for (name, values) in try c.decodeIfPresent([String: [Int64]].self, forKey: .unknown) ?? [:] {
+            guard let language = UInt8(name), language > 2, others[Int(language)] == nil else {
+                throw DecodingError.dataCorruptedError(
+                    forKey: .unknown, in: c,
+                    debugDescription: "Invalid cost model language: \(name)")
+            }
+            others[Int(language)] = values
+        }
+        self.init(
+            PlutusV1: try c.decode([Int64].self, forKey: .PlutusV1),
+            PlutusV2: try c.decode([Int64].self, forKey: .PlutusV2),
+            PlutusV3: try c.decode([Int64].self, forKey: .PlutusV3),
+            otherLanguages: others)
+    }
+
+    public func encode(to encoder: Encoder) throws {
+        var c = encoder.container(keyedBy: CodingKeys.self)
+        try c.encode(PlutusV1, forKey: .PlutusV1)
+        try c.encode(PlutusV2, forKey: .PlutusV2)
+        try c.encode(PlutusV3, forKey: .PlutusV3)
+        if !otherLanguages.isEmpty {
+            try c.encode(
+                Dictionary(uniqueKeysWithValues: otherLanguages.map { (String($0.key), $0.value) }),
+                forKey: .unknown)
+        }
     }
 
     /// Returns the cost model of a Plutus version.

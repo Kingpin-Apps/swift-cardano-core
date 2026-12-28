@@ -63,7 +63,7 @@ public struct ProposalProcedure: TextEnvelopable, CBORSerializable, Sendable {
     }
     
     public init(from primitive: Primitive) throws {
-        guard case let .list(primitiveArray) = primitive else {
+        guard let primitiveArray = primitive.arrayElements else {
             throw CardanoCoreError.deserializeError("Invalid ProposalProcedure type: \(primitive)")
         }
         

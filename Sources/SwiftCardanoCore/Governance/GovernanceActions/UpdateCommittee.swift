@@ -31,7 +31,7 @@ public struct UpdateCommittee: GovernanceAction {
     // default for a `CBORSerializable`, so `toCBORData()` writes the CDDL's form.
 
     public init(from primitive: Primitive) throws {
-        guard case let .list(elements) = primitive, elements.count == 5 else {
+        guard let elements = primitive.arrayElements, elements.count == 5 else {
             throw CardanoCoreError.deserializeError("Invalid UpdateCommittee primitive")
         }
         let code = try elements[0].integer("UpdateCommittee code", as: Int.self)
@@ -75,7 +75,7 @@ public struct UpdateCommittee: GovernanceAction {
         let credentialEpochsPairs: [(Primitive, Primitive)]
         switch elements[3] {
         case .dict(let d): credentialEpochsPairs = d.map { ($0.key, $0.value) }
-        case .orderedDict(let d): credentialEpochsPairs = d.map { ($0.key, $0.value) }
+        case .orderedDict(let d), .indefiniteDictionary(let d): credentialEpochsPairs = d.map { ($0.key, $0.value) }
         default:
             throw CardanoCoreError.deserializeError("Invalid credentialEpochs in UpdateCommittee")
         }

@@ -79,7 +79,7 @@ public enum GovAction: CBORSerializable, Sendable {
     }
 
     public init(from primitive: Primitive) throws {
-        guard case let .list(primitiveList) = primitive,
+        guard let primitiveList = primitive.arrayElements,
               !primitiveList.isEmpty,
               case let .uint(code) = primitiveList[0],
               let intCode = Int(exactly: code),

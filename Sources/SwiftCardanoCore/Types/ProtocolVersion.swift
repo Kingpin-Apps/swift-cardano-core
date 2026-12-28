@@ -36,7 +36,7 @@ public struct ProtocolVersion: CBORSerializable, Sendable {
     }
     
     public init(from primitive: Primitive) throws {
-        guard case let .list(elements) = primitive else {
+        guard let elements = primitive.arrayElements else {
             throw CardanoCoreError.valueError("Invalid ProtocolVersion type")
         }
 

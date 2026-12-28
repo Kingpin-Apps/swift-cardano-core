@@ -12,7 +12,7 @@ public struct InfoAction: GovernanceAction {
     // default for a `CBORSerializable`, so `toCBORData()` writes the CDDL's form.
 
     public init(from primitive: Primitive) throws {
-        guard case let .list(elements) = primitive,
+        guard let elements = primitive.arrayElements,
               elements.count == 1,
               case let .uint(code) = elements[0],
               code == Self.code.rawValue else {

@@ -26,7 +26,7 @@ public struct TreasuryWithdrawalsAction: GovernanceAction {
     // default for a `CBORSerializable`, so `toCBORData()` writes the CDDL's form.
 
     public init(from primitive: Primitive) throws {
-        guard case let .list(elements) = primitive, elements.count == 3 else {
+        guard let elements = primitive.arrayElements, elements.count == 3 else {
             throw CardanoCoreError.deserializeError("Invalid TreasuryWithdrawalsAction primitive")
         }
         let code = try elements[0].integer("TreasuryWithdrawalsAction code", as: Int.self)
@@ -38,7 +38,7 @@ public struct TreasuryWithdrawalsAction: GovernanceAction {
         let withdrawalsPairs: [(Primitive, Primitive)]
         switch elements[1] {
         case .dict(let d): withdrawalsPairs = d.map { ($0.key, $0.value) }
-        case .orderedDict(let d): withdrawalsPairs = d.map { ($0.key, $0.value) }
+        case .orderedDict(let d), .indefiniteDictionary(let d): withdrawalsPairs = d.map { ($0.key, $0.value) }
         default:
             throw CardanoCoreError.deserializeError("Invalid withdrawals in TreasuryWithdrawalsAction")
         }
