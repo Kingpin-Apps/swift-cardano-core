@@ -5,11 +5,10 @@ extension ByronBlock {
     /// the bytes the block was decoded from.
     ///
     /// A block's hash covers its header only, so this is what ties the
-    /// transactions to that hash. It checks what the ledger checks: the whole
-    /// body of an epoch boundary block, and the transactions, their witnesses,
-    /// the delegation payload and the update payload of a regular block. Like
-    /// the ledger, it does not check the shared seed computation payload,
-    /// which has had no effect since the Byron era was replayed without it.
+    /// transactions to that hash. For a regular block it checks what the ledger
+    /// checks: the transactions, their witnesses, the delegation payload and the
+    /// update payload, but not the shared seed computation payload. For an epoch
+    /// boundary block it checks the whole body, which the ledger does not.
     ///
     /// - Returns: `false` when a part of the body differs from its proof.
     /// - Throws: `CardanoCoreError.valueError` when only the header was
