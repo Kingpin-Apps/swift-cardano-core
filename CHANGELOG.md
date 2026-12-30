@@ -1,3 +1,10 @@
+## 0.12.1 (2026-12-30)
+
+### Fix
+
+- stop a refused pool metadata redirect from crashing on linux
+- refuse odd-length and signed text when parsing hex
+
 ## 0.12.0 (2026-12-28)
 
 ### Feat
