@@ -223,23 +223,28 @@ extension Data {
     
     /// Creates data from a hex string.
     ///
-    /// Reads two characters per byte; an odd trailing character is ignored.
-    /// - Parameter hexString: The hex string, with no prefix or separators.
-    /// - Returns: `nil` when a pair of characters is not valid hex.
+    /// - Parameter hexString: The hex string, with no prefix or separators. Upper and lower case are accepted.
+    /// - Returns: `nil` when the string has an odd length or a character that is not a hex digit.
     public init?(hexString: String) {
-        let length = hexString.count / 2
-        var data = Data(capacity: length)
-        var index = hexString.startIndex
-        for _ in 0..<length {
-            let nextIndex = hexString.index(index, offsetBy: 2)
-            if let byte = UInt8(hexString[index..<nextIndex], radix: 16) {
-                data.append(byte)
-            } else {
+        let digits = Array(hexString.utf8)
+        guard digits.count.isMultiple(of: 2) else { return nil }
+        var data = Data(capacity: digits.count / 2)
+        for index in stride(from: 0, to: digits.count, by: 2) {
+            guard let high = Self.hexValue(digits[index]), let low = Self.hexValue(digits[index + 1]) else {
                 return nil
             }
-            index = nextIndex
+            data.append(high << 4 | low)
         }
         self = data
+    }
+
+    private static func hexValue(_ digit: UInt8) -> UInt8? {
+        switch digit {
+        case UInt8(ascii: "0")...UInt8(ascii: "9"): return digit - UInt8(ascii: "0")
+        case UInt8(ascii: "a")...UInt8(ascii: "f"): return digit - UInt8(ascii: "a") + 10
+        case UInt8(ascii: "A")...UInt8(ascii: "F"): return digit - UInt8(ascii: "A") + 10
+        default: return nil
+        }
     }
 }
 
@@ -273,34 +278,12 @@ extension String {
     
     /// The bytes this hex string spells.
     ///
-    /// An odd-length string is padded with a leading `0`, and spaces and
-    /// newlines are removed. Invalid hex gives empty data.
+    /// Spaces and newlines are removed, then an odd-length string is padded with
+    /// a leading `0`. Invalid hex gives empty data.
     public var hexStringToData: Data {
-        var tempHex = self
-        
-        // Ensure string length is even
-        if tempHex.count % 2 != 0 {
-            tempHex = "0" + tempHex
-        }
-        
-        let cleanHex = tempHex.replacingOccurrences(of: " ", with: "").replacingOccurrences(
-            of: "\n", with: "")
-        var bytes = [UInt8]()
-        var currentIndex = cleanHex.startIndex
-        
-        while currentIndex < cleanHex.endIndex {
-            let nextIndex = cleanHex.index(currentIndex, offsetBy: 2, limitedBy: cleanHex.endIndex)
-            ?? cleanHex.endIndex
-            let byteString = String(cleanHex[currentIndex..<nextIndex])
-            if let byte = UInt8(byteString, radix: 16) {
-                bytes.append(byte)
-            } else {
-                return Data() // Return empty Data if invalid hex
-            }
-            currentIndex = nextIndex
-        }
-        
-        return Data(bytes)
+        let digits = self.replacingOccurrences(of: " ", with: "").replacingOccurrences(of: "\n", with: "")
+        let padded = digits.utf8.count.isMultiple(of: 2) ? digits : "0" + digits
+        return Data(hexString: padded) ?? Data()
     }
 }
 
