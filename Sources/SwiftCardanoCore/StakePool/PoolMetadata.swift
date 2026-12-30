@@ -380,10 +380,15 @@ private final class LimitedDownload: NSObject, URLSessionDataDelegate, @unchecke
 
     /// Records the first reason to stop, and cancels the transfer.
     private func fail(_ message: String, _ task: URLSessionTask) {
+        record(message)
+        task.cancel()
+    }
+
+    /// Records the first reason to stop.
+    private func record(_ message: String) {
         lock.withLock {
             if failure == nil { failure = CardanoCoreError.valueError(message) }
         }
-        task.cancel()
     }
 
     func urlSession(
@@ -434,8 +439,11 @@ private final class LimitedDownload: NSObject, URLSessionDataDelegate, @unchecke
         if let target = request.url, Self.isAllowed(target) {
             completionHandler(request)
         } else {
-            fail("Pool metadata redirects to a URL that is not http or https.", task)
+            record("Pool metadata redirects to a URL that is not http or https.")
+            // Answer first: on Linux the program crashes when a task is cancelled
+            // before its redirect is answered.
             completionHandler(nil)
+            task.cancel()
         }
     }
 
