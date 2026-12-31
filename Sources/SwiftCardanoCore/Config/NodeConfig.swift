@@ -1,6 +1,8 @@
 import Foundation
 
 /// A cardano-node configuration file (`config.json`), with the keys the node reads.
+///
+/// Reads both the flat layout and the enveloped one that cardano-node 11.2 ships.
 public struct NodeConfig: JSONLoadable {
     /// The path to the Alonzo genesis file, `AlonzoGenesisFile`.
     public let alonzoGenesisFile: String
@@ -262,6 +264,169 @@ public struct NodeConfig: JSONLoadable {
         case turnOnLogging = "TurnOnLogging"
         case defaultBackends, defaultScribes, hasEKG, hasPrometheus, minSeverity
         case options, rotation, setupBackends, setupScribes
+    }
+
+    /// Decodes either layout of a node config: the flat one, with every key at
+    /// the top level, or the enveloped one (`Version` 2 and later), with the
+    /// keys grouped in sections under `Configuration`.
+    ///
+    /// Encoding always writes the flat layout.
+    public init(from decoder: Decoder) throws {
+        let fields = try Fields(from: decoder)
+        alonzoGenesisFile = try fields.decode(String.self, .alonzoGenesisFile)
+        alonzoGenesisHash = try fields.decodeIfPresent(String.self, .alonzoGenesisHash)
+        byronGenesisFile = try fields.decode(String.self, .byronGenesisFile)
+        byronGenesisHash = try fields.decodeIfPresent(String.self, .byronGenesisHash)
+        conwayGenesisFile = try fields.decode(String.self, .conwayGenesisFile)
+        conwayGenesisHash = try fields.decodeIfPresent(String.self, .conwayGenesisHash)
+        enableP2P = try fields.decodeIfPresent(Bool.self, .enableP2P)
+        lastKnownBlockVersionAlt = try fields.decodeIfPresent(UInt8.self, .lastKnownBlockVersionAlt)
+        lastKnownBlockVersionMajor = try fields.decodeIfPresent(UInt16.self, .lastKnownBlockVersionMajor)
+        lastKnownBlockVersionMinor = try fields.decodeIfPresent(UInt16.self, .lastKnownBlockVersionMinor)
+        maxKnownMajorProtocolVersion = try fields.decodeIfPresent(UInt64.self, .maxKnownMajorProtocolVersion)
+        minNodeVersion = try fields.decodeIfPresent(String.self, .minNodeVersion)
+        peerSharing = try fields.decodeIfPresent(Bool.self, .peerSharing)
+        // `Protocol` names a section in an enveloped config, not the protocol.
+        _protocol = fields.isEnveloped ? nil : try fields.decodeIfPresent(String.self, ._protocol)
+        requiresNetworkMagic = try fields.decodeIfPresent(String.self, .requiresNetworkMagic)
+        shelleyGenesisFile = try fields.decode(String.self, .shelleyGenesisFile)
+        shelleyGenesisHash = try fields.decodeIfPresent(String.self, .shelleyGenesisHash)
+        targetNumberOfActivePeers = try fields.decodeIfPresent(Int.self, .targetNumberOfActivePeers)
+        targetNumberOfEstablishedPeers = try fields.decodeIfPresent(Int.self, .targetNumberOfEstablishedPeers)
+        targetNumberOfKnownPeers = try fields.decodeIfPresent(Int.self, .targetNumberOfKnownPeers)
+        targetNumberOfRootPeers = try fields.decodeIfPresent(Int.self, .targetNumberOfRootPeers)
+        experimentalHardForksEnabled = try fields.decodeIfPresent(Bool.self, .experimentalHardForksEnabled)
+        testShelleyHardForkAtEpoch = try fields.decodeIfPresent(EpochNumber.self, .testShelleyHardForkAtEpoch)
+        testAllegraHardForkAtEpoch = try fields.decodeIfPresent(EpochNumber.self, .testAllegraHardForkAtEpoch)
+        testMaryHardForkAtEpoch = try fields.decodeIfPresent(EpochNumber.self, .testMaryHardForkAtEpoch)
+        testAlonzoHardForkAtEpoch = try fields.decodeIfPresent(EpochNumber.self, .testAlonzoHardForkAtEpoch)
+        testBabbageHardForkAtEpoch = try fields.decodeIfPresent(EpochNumber.self, .testBabbageHardForkAtEpoch)
+        testConwayHardForkAtEpoch = try fields.decodeIfPresent(EpochNumber.self, .testConwayHardForkAtEpoch)
+        testDijkstraHardForkAtEpoch = try fields.decodeIfPresent(EpochNumber.self, .testDijkstraHardForkAtEpoch)
+        testShelleyHardForkAtVersion = try fields.decodeIfPresent(UInt64.self, .testShelleyHardForkAtVersion)
+        testAllegraHardForkAtVersion = try fields.decodeIfPresent(UInt64.self, .testAllegraHardForkAtVersion)
+        testMaryHardForkAtVersion = try fields.decodeIfPresent(UInt64.self, .testMaryHardForkAtVersion)
+        testAlonzoHardForkAtVersion = try fields.decodeIfPresent(UInt64.self, .testAlonzoHardForkAtVersion)
+        testBabbageHardForkAtVersion = try fields.decodeIfPresent(UInt64.self, .testBabbageHardForkAtVersion)
+        testConwayHardForkAtVersion = try fields.decodeIfPresent(UInt64.self, .testConwayHardForkAtVersion)
+        testDijkstraHardForkAtVersion = try fields.decodeIfPresent(UInt64.self, .testDijkstraHardForkAtVersion)
+        traceAcceptPolicy = try fields.decodeIfPresent(Bool.self, .traceAcceptPolicy)
+        traceBlockFetchClient = try fields.decodeIfPresent(Bool.self, .traceBlockFetchClient)
+        traceBlockFetchDecisions = try fields.decodeIfPresent(Bool.self, .traceBlockFetchDecisions)
+        traceBlockFetchProtocol = try fields.decodeIfPresent(Bool.self, .traceBlockFetchProtocol)
+        traceBlockFetchProtocolSerialised = try fields.decodeIfPresent(Bool.self, .traceBlockFetchProtocolSerialised)
+        traceBlockFetchServer = try fields.decodeIfPresent(Bool.self, .traceBlockFetchServer)
+        traceChainDb = try fields.decodeIfPresent(Bool.self, .traceChainDb)
+        traceChainSyncBlockServer = try fields.decodeIfPresent(Bool.self, .traceChainSyncBlockServer)
+        traceChainSyncClient = try fields.decodeIfPresent(Bool.self, .traceChainSyncClient)
+        traceChainSyncHeaderServer = try fields.decodeIfPresent(Bool.self, .traceChainSyncHeaderServer)
+        traceChainSyncProtocol = try fields.decodeIfPresent(Bool.self, .traceChainSyncProtocol)
+        traceConnectionManager = try fields.decodeIfPresent(Bool.self, .traceConnectionManager)
+        traceDNSResolver = try fields.decodeIfPresent(Bool.self, .traceDNSResolver)
+        traceDNSSubscription = try fields.decodeIfPresent(Bool.self, .traceDNSSubscription)
+        traceDiffusionInitialization = try fields.decodeIfPresent(Bool.self, .traceDiffusionInitialization)
+        traceErrorPolicy = try fields.decodeIfPresent(Bool.self, .traceErrorPolicy)
+        traceForge = try fields.decodeIfPresent(Bool.self, .traceForge)
+        traceHandshake = try fields.decodeIfPresent(Bool.self, .traceHandshake)
+        traceInboundGovernor = try fields.decodeIfPresent(Bool.self, .traceInboundGovernor)
+        traceIpSubscription = try fields.decodeIfPresent(Bool.self, .traceIpSubscription)
+        traceLedgerPeers = try fields.decodeIfPresent(Bool.self, .traceLedgerPeers)
+        traceLocalChainSyncProtocol = try fields.decodeIfPresent(Bool.self, .traceLocalChainSyncProtocol)
+        traceLocalConnectionManager = try fields.decodeIfPresent(Bool.self, .traceLocalConnectionManager)
+        traceLocalErrorPolicy = try fields.decodeIfPresent(Bool.self, .traceLocalErrorPolicy)
+        traceLocalHandshake = try fields.decodeIfPresent(Bool.self, .traceLocalHandshake)
+        traceLocalRootPeers = try fields.decodeIfPresent(Bool.self, .traceLocalRootPeers)
+        traceLocalTxSubmissionProtocol = try fields.decodeIfPresent(Bool.self, .traceLocalTxSubmissionProtocol)
+        traceLocalTxSubmissionServer = try fields.decodeIfPresent(Bool.self, .traceLocalTxSubmissionServer)
+        traceMempool = try fields.decodeIfPresent(Bool.self, .traceMempool)
+        traceMux = try fields.decodeIfPresent(Bool.self, .traceMux)
+        tracePeerSelection = try fields.decodeIfPresent(Bool.self, .tracePeerSelection)
+        tracePeerSelectionActions = try fields.decodeIfPresent(Bool.self, .tracePeerSelectionActions)
+        tracePublicRootPeers = try fields.decodeIfPresent(Bool.self, .tracePublicRootPeers)
+        traceServer = try fields.decodeIfPresent(Bool.self, .traceServer)
+        traceTxInbound = try fields.decodeIfPresent(Bool.self, .traceTxInbound)
+        traceTxOutbound = try fields.decodeIfPresent(Bool.self, .traceTxOutbound)
+        traceTxSubmissionProtocol = try fields.decodeIfPresent(Bool.self, .traceTxSubmissionProtocol)
+        tracingVerbosity = try fields.decodeIfPresent(String.self, .tracingVerbosity)
+        turnOnLogMetrics = try fields.decodeIfPresent(Bool.self, .turnOnLogMetrics)
+        turnOnLogging = try fields.decodeIfPresent(Bool.self, .turnOnLogging)
+        defaultBackends = try fields.decodeIfPresent([String].self, .defaultBackends)
+        defaultScribes = try fields.decodeIfPresent([[String]].self, .defaultScribes)
+        hasEKG = try fields.decodeIfPresent(Int.self, .hasEKG)
+        hasPrometheus = try fields.decodeIfPresent(PrometheusConfig.self, .hasPrometheus)
+        minSeverity = try fields.decodeIfPresent(String.self, .minSeverity)
+        options = try fields.decodeIfPresent(Options.self, .options)
+        rotation = try fields.decodeIfPresent(Rotation.self, .rotation)
+        setupBackends = try fields.decodeIfPresent([String].self, .setupBackends)
+        setupScribes = try fields.decodeIfPresent([SetupScribe].self, .setupScribes)
+    }
+
+    /// Looks a key up wherever the config's layout puts it.
+    private struct Fields {
+        private struct Name: CodingKey {
+            let stringValue: String
+            var intValue: Int? { nil }
+            init(stringValue: String) { self.stringValue = stringValue }
+            init?(intValue: Int) { nil }
+        }
+
+        /// The sections of an enveloped config that hold keys ``NodeConfig`` reads.
+        private static let sections = [
+            "Protocol", "Testing", "Network", "Consensus", "Storage", "Mempool", "LocalConnections",
+        ]
+
+        /// The names an enveloped config gives keys that the flat layout spells
+        /// another way. The newer name wins when a file has both.
+        private static let renamed: [String: String] = [
+            "TargetNumberOfActivePeers": "DeadlineTargetNumberOfActivePeers",
+            "TargetNumberOfEstablishedPeers": "DeadlineTargetNumberOfEstablishedPeers",
+            "TargetNumberOfKnownPeers": "DeadlineTargetNumberOfKnownPeers",
+            "TargetNumberOfRootPeers": "DeadlineTargetNumberOfRootPeers",
+        ]
+
+        /// The objects to search, the most specific first: a key inside its
+        /// section wins over the same key beside the section or the envelope.
+        private let objects: [KeyedDecodingContainer<Name>]
+        private let codingPath: [any CodingKey]
+        let isEnveloped: Bool
+
+        init(from decoder: Decoder) throws {
+            let root = try decoder.container(keyedBy: Name.self)
+            codingPath = decoder.codingPath
+            let envelope = Name(stringValue: "Configuration")
+            isEnveloped = root.contains(envelope)
+            guard isEnveloped else {
+                objects = [root]
+                return
+            }
+            let configuration = try root.nestedContainer(keyedBy: Name.self, forKey: envelope)
+            // Early enveloped files spelled the sections `ProtocolConfig` and so on.
+            let sections = try Self.sections
+                .flatMap { [Name(stringValue: $0), Name(stringValue: $0 + "Config")] }
+                .filter { configuration.contains($0) }
+                .map { try configuration.nestedContainer(keyedBy: Name.self, forKey: $0) }
+            objects = sections + [configuration, root]
+        }
+
+        func decodeIfPresent<T: Decodable>(_ type: T.Type, _ key: CodingKeys) throws -> T? {
+            let names = [Self.renamed[key.rawValue], key.rawValue].compactMap { $0 }
+            for object in objects {
+                for name in names.map(Name.init(stringValue:)) {
+                    if let value = try object.decodeIfPresent(type, forKey: name) { return value }
+                }
+            }
+            return nil
+        }
+
+        func decode<T: Decodable>(_ type: T.Type, _ key: CodingKeys) throws -> T {
+            guard let value = try decodeIfPresent(type, key) else {
+                throw DecodingError.keyNotFound(key, .init(
+                    codingPath: codingPath,
+                    debugDescription: "The node config has no \(key.rawValue)."
+                ))
+            }
+            return value
+        }
     }
 }
 
