@@ -1,3 +1,9 @@
+## 0.13.0 (2026-12-31)
+
+### Feat
+
+- read the enveloped node config of cardano-node 11.2
+
 ## 0.12.1 (2026-12-30)
 
 ### Fix
