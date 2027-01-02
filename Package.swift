@@ -3,6 +3,13 @@
 
 import PackageDescription
 
+// swift-log 1.17 needs Swift 6.2.3, but its manifest admits every 6.2 compiler.
+#if compiler(>=6.2.3)
+let swiftLogVersions: Range<Version> = "1.12.0"..<"2.0.0"
+#else
+let swiftLogVersions: Range<Version> = "1.12.0"..<"1.17.0"
+#endif
+
 let package = Package(
     name: "SwiftCardanoCore",
     platforms: [
@@ -20,7 +27,7 @@ let package = Package(
     ],
     dependencies: [
         .package(url: "https://github.com/apple/swift-crypto.git", from: "4.5.0"),
-        .package(url: "https://github.com/apple/swift-log.git", from: "1.12.0"),
+        .package(url: "https://github.com/apple/swift-log.git", swiftLogVersions),
         // BigInt 6.x is source-compatible with 5.7.0; the major bump only raised the
         // manifest's tools version. Keep 5.x admissible for consumers still on it.
         .package(url: "https://github.com/attaswift/BigInt.git", "5.7.0"..<"7.0.0"),
